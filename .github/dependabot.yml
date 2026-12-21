@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # Changing the Alpine release also requires changing the feed path.
+    ignore:
+      - dependency-name: alpine
+        update-types: [version-update:semver-major, version-update:semver-minor]

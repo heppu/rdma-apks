@@ -1,0 +1,87 @@
+name: Validate RDMA packages
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    outputs:
+      changed:
+        value: ${{ jobs.discover.outputs.changed }}
+      sources:
+        value: ${{ jobs.discover.outputs.sources }}
+      alpine:
+        value: ${{ jobs.discover.outputs.alpine }}
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sources: ${{ steps.resolve.outputs.sources }}
+      alpine: ${{ steps.resolve.outputs.alpine }}
+      changed: ${{ steps.resolve.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 sources.py
+
+  build:
+    needs: discover
+    if: github.event_name != 'schedule' || needs.discover.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        package: [mstflint, perftest, opensm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile without runner credentials
+        env:
+          NAME: ${{ matrix.package }}
+          VERSION: ${{ fromJSON(needs.discover.outputs.sources)[matrix.package].version }}
+          SHA256: ${{ fromJSON(needs.discover.outputs.sources)[matrix.package].sha256 }}
+        run: |
+          mkdir -m 755 out
+          # Never interpret upstream build logs as runner commands.
+          stop=$(openssl rand -hex 32)
+          echo "::stop-commands::$stop"
+          docker build --tag rdma-builder - < Dockerfile
+          docker run --rm --security-opt=no-new-privileges --pids-limit 512 \
+            -v "$PWD/build.sh:/build.sh:ro" -v "$PWD/out:/out" rdma-builder \
+            /build.sh "$NAME" "$VERSION" "$SHA256" /out
+          echo "::$stop::"
+          python3 check.py "$NAME" "$VERSION" out
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ matrix.package }}
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  validate:
+    name: Unsigned APK validation
+    needs: [discover, build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require all package builds and manifest checks to succeed
+        env:
+          DISCOVERY: ${{ needs.discover.result }}
+          BUILD: ${{ needs.build.result }}
+        run: test "$DISCOVERY" = success && test "$BUILD" = success
