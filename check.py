@@ -1,12 +1,11 @@
 """Check the exact installation manifest before a package can be signed."""
 import json
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from sources import PROJECTS
+from sources import PROJECTS, alpine_image
 
 
 def inventory(package):
@@ -61,7 +60,7 @@ def main():
         raise ValueError("Unexpected build output")
     data = subprocess.check_output([
         "docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
-        "--user=65534:65534", "--memory=512m", "-v", f"{path}:/in:ro", os.environ["ALPINE"],
+        "--user=65534:65534", "--memory=512m", "-v", f"{path}:/in:ro", alpine_image(),
         "apk", "adbdump", "--format", "json", "/in/" + apk.name,
     ])
     package = json.loads(data)
