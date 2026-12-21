@@ -58,7 +58,15 @@ def resolve(name, previous):
     return {"version": version, "sha256": sha, "url": url}
 
 
+def alpine_image():
+    base = Path("Dockerfile").read_text().splitlines()[0]
+    if not re.fullmatch(r"FROM alpine:3\.25@sha256:[0-9a-f]{64}", base):
+        raise ValueError("Expected a digest-pinned Alpine 3.25 base")
+    return base.removeprefix("FROM ")
+
+
 def main():
+    alpine = alpine_image()
     releases = api("heppu/rdma-apks/releases?per_page=100")
     previous = {}
     for release in releases:
@@ -84,6 +92,7 @@ def main():
     Path("sources.json").write_text(text + "\n")
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("alpine=" + alpine, file=out)
             print("changed=" + str(previous != sources).lower(), file=out)
             print("sources=" + json.dumps(sources), file=out)
 

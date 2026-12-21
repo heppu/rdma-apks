@@ -29,3 +29,13 @@ Verify a downloaded package's GitHub build provenance with `gh attestation verif
 ## Local build
 
 Run `python3 sources.py` with an authenticated GitHub CLI to resolve source versions and checksums. Then build each package with `./build.sh NAME VERSION SHA256 OUTPUT_DIR` inside a disposable Alpine 3.25 container with Bash installed. Use a separate output directory per package. The resulting packages are unsigned. The workflow shows the full validation and signing sequence.
+
+## Contributing
+
+Open a pull request against `main`. CI builds all three unsigned packages
+and validates their manifests without access to the signing key. CodeQL
+checks Python and GitHub Actions. Dependabot checks pinned actions and
+the Alpine container weekly. Review changes to the Dockerfile carefully,
+since its first line also pins the base for signing and smoke tests.
+
+See the [security policy](SECURITY.md) to report a vulnerability privately.
